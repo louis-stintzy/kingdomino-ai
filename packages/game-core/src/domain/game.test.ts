@@ -9,7 +9,7 @@ import {
   isGameFinished,
   type GameAction,
   type GameState,
-} from "./game.js";
+} from "./game/game.js";
 import type { Kingdom } from "./kingdom.js";
 
 const catalog: readonly DominoDefinition[] = Array.from(
@@ -150,6 +150,38 @@ describe("createGame", () => {
     expect(different.drawOrder).not.toEqual(first.drawOrder);
   });
 
+  it("preserves the known game sequences for textual and numeric seeds", () => {
+    const textual = newGame("reference-seed");
+    const numeric = newGame(2026);
+
+    expect(
+      textual.phase.kind === "initial-draft" ? textual.phase.turnOrder : [],
+    ).toEqual([
+      "bob:pawn-2",
+      "alice:pawn-1",
+      "bob:pawn-1",
+      "alice:pawn-2",
+    ]);
+    expect(textual.drawOrder.slice(0, 15)).toEqual([
+      "D59", "D46", "D50", "D43", "D18",
+      "D41", "D1", "D28", "D48", "D42",
+      "D35", "D57", "D24", "D38", "D13",
+    ]);
+    expect(
+      numeric.phase.kind === "initial-draft" ? numeric.phase.turnOrder : [],
+    ).toEqual([
+      "alice:pawn-1",
+      "alice:pawn-2",
+      "bob:pawn-2",
+      "bob:pawn-1",
+    ]);
+    expect(numeric.drawOrder.slice(0, 15)).toEqual([
+      "D42", "D15", "D23", "D38", "D36",
+      "D48", "D6", "D57", "D43", "D40",
+      "D8", "D46", "D13", "D37", "D60",
+    ]);
+  });
+
   it("sorts five drawn dominos and removes the third", () => {
     const state = newGame();
     if (state.phase.kind !== "initial-draft") throw new Error("Wrong phase.");
@@ -227,6 +259,37 @@ describe("draft transitions", () => {
 });
 
 describe("turn actions", () => {
+  it("rejects action types that do not match the current state-machine step", () => {
+    const initial = newGame("phase-guards");
+    const initialPawnId = getCurrentPawn(initial)!.id;
+    expect(() =>
+      applyGameAction(initial, {
+        type: "place-domino",
+        pawnId: initialPawnId,
+        placement: { anchor: { x: 1, y: 0 }, direction: "east" },
+      }),
+    ).toThrow(/placement step/);
+
+    const placing = completeInitialDraft(initial);
+    if (placing.phase.kind !== "turn" || !placing.phase.nextRow) {
+      throw new Error("Expected a placement turn with a next row.");
+    }
+    const nextDominoId = placing.phase.nextRow[0].dominoId;
+    expect(() =>
+      applyGameAction(placing, {
+        type: "select-domino",
+        pawnId: getCurrentPawn(placing)!.id,
+        dominoId: nextDominoId,
+      }),
+    ).toThrow(/No next-row selection/);
+
+    const placementAction = getLegalGameActions(placing)[0];
+    const selecting = applyGameAction(placing, placementAction);
+    expect(() => applyGameAction(selecting, placementAction)).toThrow(
+      /placement step/,
+    );
+  });
+
   it("places a domino only in the active pawn owner's kingdom", () => {
     const state = completeInitialDraft(newGame());
     const pawn = getCurrentPawn(state)!;
@@ -344,6 +407,27 @@ describe("complete game", () => {
     expect(actions).toBe(4);
   });
 
+  it("keeps draw boundaries aligned across rounds 1, 11, and 12", () => {
+    let state = completeInitialDraft(newGame("round-boundaries"));
+    expect(state.phase.kind === "turn" && state.phase.round).toBe(1);
+    expect(state.drawCursor).toBe(10);
+
+    let guard = 0;
+    while (state.phase.kind !== "turn" || state.phase.round !== 11) {
+      state = applyGameAction(state, getLegalGameActions(state)[0]);
+      guard += 1;
+      if (guard > 100) throw new Error("Round 11 was not reached.");
+    }
+    expect(state.drawCursor).toBe(60);
+    expect(state.phase.nextRow).toHaveLength(4);
+
+    while (state.phase.kind !== "turn" || state.phase.round !== 12) {
+      state = applyGameAction(state, getLegalGameActions(state)[0]);
+    }
+    expect(state.drawCursor).toBe(60);
+    expect(state.phase.nextRow).toBeUndefined();
+  });
+
   it("simulates a full game and resolves all 48 offered dominos", () => {
     const result = simulateGame(newGame("full-game"));
     const state = result.state;
@@ -369,5 +453,12 @@ describe("complete game", () => {
     expect(drawDiscardIds).toHaveLength(12);
     expect(allIds).toHaveLength(60);
     expect(new Set(allIds).size).toBe(60);
+
+    expect(() =>
+      applyGameAction(state, {
+        type: "discard-domino",
+        pawnId: "alice:pawn-1",
+      }),
+    ).toThrow(/already finished/);
   });
 });

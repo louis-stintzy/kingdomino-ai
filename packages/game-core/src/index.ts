@@ -39,7 +39,7 @@ export {
   getLegalGameActions,
   applyGameAction,
   isGameFinished,
-} from "./domain/game.js";
+} from "./domain/game/game.js";
 
 export type {
   PlayerId,
@@ -56,7 +56,7 @@ export type {
   GameState,
   CreateGameOptions,
   GameAction,
-} from "./domain/game.js";
+} from "./domain/game/game.js";
 
 export type {
   Direction,

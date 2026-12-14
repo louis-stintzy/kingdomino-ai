@@ -1,157 +1,31 @@
-import type { DominoDefinition } from "./domino.js";
-import { createKingdom, type Kingdom } from "./kingdom.js";
+import { createKingdom, type Kingdom } from "../kingdom.js";
 import {
   getLegalPlacements,
   placeDomino,
   validateDominoPlacement,
-  type DominoPlacement,
-} from "./placement.js";
-
-export const GAME_KINGDOM_SIZE = 7;
-export const GAME_DRAW_COUNT = 12;
-export const DOMINOS_PER_DRAW = 5;
-
-export type PlayerId = string;
-export type PawnId = string;
-
-export interface GamePlayer {
-  readonly id: PlayerId;
-  readonly kingdom: Kingdom;
-  readonly pawnIds: readonly [PawnId, PawnId];
-}
-
-export interface GamePawn {
-  readonly id: PawnId;
-  readonly playerId: PlayerId;
-}
-
-export interface DraftSlot {
-  readonly dominoId: string;
-  readonly selectedByPawnId?: PawnId;
-}
-
-export interface SelectedDomino {
-  readonly dominoId: string;
-  readonly selectedByPawnId: PawnId;
-  readonly resolved: boolean;
-}
-
-export type DiscardedDomino =
-  | {
-      readonly dominoId: string;
-      readonly reason: "draw";
-      readonly drawNumber: number;
-    }
-  | {
-      readonly dominoId: string;
-      readonly reason: "unplaceable";
-      readonly pawnId: PawnId;
-      readonly round: number;
-    };
-
-export interface InitialDraftPhase {
-  readonly kind: "initial-draft";
-  readonly round: 0;
-  readonly turnOrder: readonly PawnId[];
-  readonly activePawnIndex: number;
-  readonly row: readonly DraftSlot[];
-}
-
-export interface TurnPhase {
-  readonly kind: "turn";
-  readonly round: number;
-  readonly step: "place" | "select";
-  readonly turnOrder: readonly PawnId[];
-  readonly activePawnIndex: number;
-  readonly currentRow: readonly SelectedDomino[];
-  readonly nextRow?: readonly DraftSlot[];
-}
-
-export interface FinishedPhase {
-  readonly kind: "finished";
-  readonly round: 12;
-}
-
-export type GamePhase = InitialDraftPhase | TurnPhase | FinishedPhase;
-
-export interface GameState {
-  readonly seed: string;
-  readonly catalog: readonly DominoDefinition[];
-  readonly drawOrder: readonly string[];
-  readonly drawCursor: number;
-  readonly players: readonly [GamePlayer, GamePlayer];
-  readonly pawns: readonly [GamePawn, GamePawn, GamePawn, GamePawn];
-  readonly discardedDominos: readonly DiscardedDomino[];
-  readonly phase: GamePhase;
-}
-
-export interface CreateGameOptions {
-  readonly catalog: readonly DominoDefinition[];
-  readonly playerIds: readonly [PlayerId, PlayerId];
-  readonly seed: string | number;
-}
-
-export type GameAction =
-  | {
-      readonly type: "select-domino";
-      readonly pawnId: PawnId;
-      readonly dominoId: string;
-    }
-  | {
-      readonly type: "place-domino";
-      readonly pawnId: PawnId;
-      readonly placement: DominoPlacement;
-    }
-  | {
-      readonly type: "discard-domino";
-      readonly pawnId: PawnId;
-    };
-
-interface RevealedRow {
-  readonly row: readonly DraftSlot[];
-  readonly drawCursor: number;
-  readonly discarded: DiscardedDomino;
-}
-
-function hashSeed(seed: string): number {
-  let hash = 2166136261;
-  for (let index = 0; index < seed.length; index += 1) {
-    hash ^= seed.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-
-/**
- * Générateur pseudo-aléatoire Mulberry32. Son état reste local à
- * l'initialisation : toutes les transitions ultérieures sont entièrement
- * déterminées par le GameState et l'action reçue.
- */
-function createSeededRandom(seed: string): () => number {
-  let state = hashSeed(seed);
-  return () => {
-    state += 0x6d2b79f5;
-    let value = state;
-    value = Math.imul(value ^ (value >>> 15), value | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function shuffle<T>(values: readonly T[], random: () => number): T[] {
-  const result = [...values];
-  for (let index = result.length - 1; index > 0; index -= 1) {
-    const target = Math.floor(random() * (index + 1));
-    [result[index], result[target]] = [result[target], result[index]];
-  }
-  return result;
-}
-
-function getDomino(state: GameState, dominoId: string): DominoDefinition {
-  const domino = state.catalog.find(({ id }) => id === dominoId);
-  if (!domino) throw new Error(`Unknown domino: ${dominoId}.`);
-  return domino;
-}
+} from "../placement.js";
+import {
+  GAME_DRAW_COUNT,
+  GAME_KINGDOM_SIZE,
+  validateCatalog,
+} from "./game.config.js";
+import {
+  getDomino,
+  orderPawnsByRow,
+  revealRow,
+  selectedRow,
+} from "./game.draft.js";
+import { createSeededRandom, shuffle } from "./game.random.js";
+import type {
+  CreateGameOptions,
+  GameAction,
+  GamePawn,
+  GamePlayer,
+  GameState,
+  PawnId,
+  PlayerId,
+  TurnPhase,
+} from "./game.types.js";
 
 function getPawn(state: GameState, pawnId: PawnId): GamePawn {
   const pawn = state.pawns.find(({ id }) => id === pawnId);
@@ -165,79 +39,6 @@ function getPlayer(state: GameState, playerId: PlayerId): GamePlayer {
   return player;
 }
 
-function validateCatalog(catalog: readonly DominoDefinition[]): void {
-  if (catalog.length !== GAME_DRAW_COUNT * DOMINOS_PER_DRAW) {
-    throw new Error("The V1 catalog must contain exactly 60 dominos.");
-  }
-  if (new Set(catalog.map(({ id }) => id)).size !== catalog.length) {
-    throw new Error("Every domino id must be unique.");
-  }
-  if (
-    new Set(catalog.map(({ draftOrder }) => draftOrder)).size !== catalog.length
-  ) {
-    throw new Error("Every domino draft order must be unique.");
-  }
-}
-
-function revealRow(
-  catalog: readonly DominoDefinition[],
-  drawOrder: readonly string[],
-  drawCursor: number,
-): RevealedRow {
-  const drawNumber = drawCursor / DOMINOS_PER_DRAW + 1;
-  const drawnIds = drawOrder.slice(drawCursor, drawCursor + DOMINOS_PER_DRAW);
-  if (drawnIds.length !== DOMINOS_PER_DRAW || !Number.isInteger(drawNumber)) {
-    throw new Error("No complete draw remains in the deck.");
-  }
-
-  const drawn = drawnIds
-    .map((id) => {
-      const domino = catalog.find((candidate) => candidate.id === id);
-      if (!domino) throw new Error(`Unknown domino in draw order: ${id}.`);
-      return domino;
-    })
-    .sort((left, right) => left.draftOrder - right.draftOrder);
-  const discarded = drawn[2];
-
-  return {
-    row: drawn
-      .filter((_, index) => index !== 2)
-      .map(({ id }) => ({ dominoId: id })),
-    drawCursor: drawCursor + DOMINOS_PER_DRAW,
-    discarded: {
-      dominoId: discarded.id,
-      reason: "draw",
-      drawNumber,
-    },
-  };
-}
-
-function selectedRow(row: readonly DraftSlot[]): readonly SelectedDomino[] {
-  return row.map((slot) => {
-    if (!slot.selectedByPawnId) {
-      throw new Error("Cannot promote a row before all dominos are selected.");
-    }
-    return {
-      dominoId: slot.dominoId,
-      selectedByPawnId: slot.selectedByPawnId,
-      resolved: false,
-    };
-  });
-}
-
-function orderPawnsByRow(
-  state: GameState,
-  row: readonly SelectedDomino[],
-): readonly PawnId[] {
-  return [...row]
-    .sort(
-      (left, right) =>
-        getDomino(state, left.dominoId).draftOrder -
-        getDomino(state, right.dominoId).draftOrder,
-    )
-    .map(({ selectedByPawnId }) => selectedByPawnId);
-}
-
 function replacePlayerKingdom(
   players: readonly [GamePlayer, GamePlayer],
   playerId: PlayerId,
@@ -249,8 +50,9 @@ function replacePlayerKingdom(
 }
 
 /**
- * Crée une partie V1 à deux joueurs. La seed pilote un Fisher-Yates sur les
- * quatre pions puis sur les 60 dominos grâce à Mulberry32, sans Math.random().
+ * Crée une partie V1 à deux joueurs. Le même flux pseudo-aléatoire mélange
+ * d'abord les quatre pions, puis les 60 dominos : cet ordre fait partie de la
+ * compatibilité déterministe du moteur.
  */
 export function createGame(options: CreateGameOptions): GameState {
   validateCatalog(options.catalog);
@@ -316,7 +118,7 @@ export function getCurrentPawn(state: GameState): GamePawn | undefined {
   );
 }
 
-function currentDomino(state: GameState, pawnId: PawnId): DominoDefinition {
+function currentDomino(state: GameState, pawnId: PawnId) {
   if (state.phase.kind !== "turn") {
     throw new Error("No domino can be played during the initial draft.");
   }
@@ -346,9 +148,9 @@ function resolveCurrentDomino(state: GameState, pawnId: PawnId): GameState {
 }
 
 /**
- * Énumère les actions autorisées pour le pion actif. Les placements proviennent
- * exclusivement de getLegalPlacements ; la défausse n'apparaît que si cette
- * liste est vide.
+ * Énumère les actions du pion actif. Les règles de pose restent déléguées au
+ * moteur de placement ; une défausse n'est proposée que si aucune pose légale
+ * n'existe dans le royaume du propriétaire.
  */
 export function getLegalGameActions(state: GameState): readonly GameAction[] {
   const pawn = getCurrentPawn(state);
@@ -392,6 +194,11 @@ export function getLegalGameActions(state: GameState): readonly GameAction[] {
   }));
 }
 
+/**
+ * Affecte un domino de la première rangée au pion actif. Après le quatrième
+ * choix, la rangée devient la première rangée courante et le second tirage est
+ * révélé avant la première pose.
+ */
 function applyInitialSelection(
   state: GameState,
   action: Extract<GameAction, { type: "select-domino" }>,
@@ -437,9 +244,9 @@ function applyInitialSelection(
 }
 
 /**
- * Après une pose ou une défausse, le même pion passe au choix du prochain
- * domino. En manche 12 il n'existe plus de choix : on avance directement au
- * pion suivant, puis vers l'état final après le quatrième.
+ * Après une pose ou une défausse, le pion choisit normalement son prochain
+ * domino. La manche 12 est l'exception : aucun choix ne suit la résolution et
+ * la quatrième action mène directement à l'état final.
  */
 function advanceAfterDominoResolution(state: GameState): GameState {
   if (state.phase.kind !== "turn" || state.phase.step !== "place") {
@@ -458,6 +265,7 @@ function advanceAfterDominoResolution(state: GameState): GameState {
   return { ...state, phase: { ...state.phase, step: "select" } };
 }
 
+/** Pose le domino du pion actif dans le royaume de son propriétaire. */
 function applyPlacement(
   state: GameState,
   action: Extract<GameAction, { type: "place-domino" }>,
@@ -494,6 +302,10 @@ function applyPlacement(
   );
 }
 
+/**
+ * Défausse le domino du pion actif uniquement lorsque le moteur de placement
+ * confirme qu'il n'existe aucun coup légal.
+ */
 function applyDiscard(
   state: GameState,
   action: Extract<GameAction, { type: "discard-domino" }>,
@@ -531,9 +343,10 @@ function applyDiscard(
 }
 
 /**
- * Termine le choix du pion actif. Après le quatrième choix, la rangée suivante
- * devient courante, son draftOrder fixe le nouvel ordre, puis une rangée est
- * révélée sauf lorsque les dominos du douzième tirage viennent d'être choisis.
+ * Termine le choix du pion actif. Au quatrième choix, la rangée suivante
+ * devient courante et fixe l'ordre de la nouvelle manche. Entre les manches 1
+ * et 11, une nouvelle rangée est révélée ; après le choix du douzième tirage,
+ * aucun treizième tirage n'est tenté.
  */
 function applyTurnSelection(
   state: GameState,
@@ -592,8 +405,9 @@ function applyTurnSelection(
 }
 
 /**
- * Applique une action en vérifiant d'abord qu'elle appartient bien au pion
- * actif et à l'étape courante. La fonction ne modifie jamais l'état reçu.
+ * Applique une action en vérifiant le pion actif et l'étape de la machine à
+ * états. Toutes les branches retournent un nouvel état et refusent de poursuivre
+ * une partie terminée.
  */
 export function applyGameAction(
   state: GameState,
