@@ -1,6 +1,6 @@
 # Kingdomino AI — Roadmap
 
-> Document vivant du projet. Dernière mise à jour : 2026-11-06.
+> Document vivant du projet. Dernière mise à jour : 2026-12-15.
 >
 > **Source de vérité :** les lots indiqués comme terminés correspondent aux PR fusionnées dans `main`. Les lots à venir sont des intentions, susceptibles de changer. L'activité de réflexion et de planification peut exister sans commit.
 
@@ -35,8 +35,9 @@ Créer une adaptation web 2D de Kingdomino, avec moteur de règles réutilisable
 | 1B — Modèle du royaume | ✅ Terminé | Château à (0,0), cases relatives, bornes et tests | PR [#3](https://github.com/louis-stintzy/kingdomino-ai/pull/3) |
 | 2 — Placement des dominos | ✅ Terminé | Validation, orientations, connexions, énumération des placements légaux, tests | PR [#4](https://github.com/louis-stintzy/kingdomino-ai/pull/4) |
 | 3 — Plateau web interactif | ✅ Terminé | Bac à sable React : catalogue réel, placement/rotation, aperçus, coups légaux, viewport 13×13, lecture seule, 41 tests validés lors de la PR | PR [#6](https://github.com/louis-stintzy/kingdomino-ai/pull/6) |
-| 4 — Moteur de partie | ⏭ Prochain | État de partie pour deux joueurs / quatre pions, pioche reproductible, deux rangées de draft, transitions, défausse et fin de partie (sans intégration React dans ce lot) |
-| 5 — Scores et partie jouable | Prévu | Régions connectées, couronnes, score final, interface humain vs humain |
+| 4 — Moteur de partie | 🔍 En PR, non fusionné | État de partie à deux joueurs et quatre pions, pioche seedée, draft, transitions immuables, 80 tests annoncés ; documentation API : [GAME_CORE_API.md](GAME_CORE_API.md) | PR [#7](https://github.com/louis-stintzy/kingdomino-ai/pull/7) |
+| 4B — Intégration du moteur dans React | ⏭ Prochain après merge du lot 4 | Partie humain / humain sans scores : deux royaumes, rangées courante et suivante, pion actif, sélection, pose et défausse, écran de fin ; conserver le bac à sable | À ouvrir |
+| 5 — Scores et résultat final | Prévu | Régions connectées, couronnes, score final, affichage des résultats et du vainqueur |
 | 6 — Bonus et variantes | Prévu | Modèle des cartes bonus, tirage de deux cartes, évaluation configurable |
 | 7 — Simulateur et IA de référence | Prévu | Parties sans UI, RandomBot, tests de robustesse et reproductibilité |
 | 8 — IA heuristique et mode conseil | Prévu | Évaluation des coups, humain vs IA, suggestions pour partie physique |
@@ -48,17 +49,19 @@ Les numéros et l'ordre des lots futurs peuvent changer selon les besoins et les
 
 ## Prochaine action concrète
 
-**Lot 4 — Moteur de partie** : démarrer `feat/game-flow` depuis `main` ; concevoir dans `game-core` des transitions pures pour deux joueurs, deux pions par joueur et royaumes 7×7. Utiliser les définitions de dominos passées en paramètres depuis `game-data`, sans introduire une dépendance inverse. Prévoir un mélange reproductible (seed), le tirage de cinq dominos, le retrait du troisième après tri, la sélection initiale selon un ordre mélangé des quatre pions, puis les poses dans l'ordre des sélections précédentes avec choix dans la rangée suivante. La dernière manche se termine sans nouvelle sélection. Autoriser la défausse uniquement en l'absence de placement légal. Garder le moteur indépendant du frontend.
+**Terminer la PR #7 du lot 4** : relire [GAME_CORE_API.md](GAME_CORE_API.md), créée sur la branche `feat/game-flow` avec le code du moteur. Faire vérifier la cohérence de cette documentation par la revue de PR, puis fusionner si tout est correct. Ce lot n'est **pas encore marqué comme terminé** tant que la PR n'est pas fusionnée.
 
-**Critères de validation :** invariants de distribution et de draft, transitions immuables et déterministes, tests du déroulement complet (y compris dernier tour et défausse), typecheck, build et lint réussis, revue de PR. L'intégration de la partie à l'interface et l'affichage simultané des deux royaumes viendront dans un sous-lot ultérieur, après stabilisation du moteur.
+**Lot 4B — Intégration React, après fusion du lot 4** : créer une branche dédiée depuis `main` actualisé et remplacer le mode bac à sable comme vue principale par un mode « Partie locale à deux joueurs » utilisant un `GameState` unique. Prévoir les deux royaumes, une rangée de quatre dominos en cours et la rangée de quatre du prochain tirage lorsqu'elle existe, l'identification du pion actif, les sélections et poses via `getLegalGameActions` et `applyGameAction`, les défausses obligatoires et la fin de partie. Conserver le bac à sable existant comme vue séparée. Ne pas implémenter les scores, bonus ni IA à ce stade.
+
+**Critères de validation du lot 4B :** aucune règle de partie dupliquée dans React, affichage correct des deux royaumes et des deux rangées selon les phases, fonctionnement clavier/souris, présentation responsive sans contenu coupé, progression manuelle jusqu'à `finished`, tests et revue de PR. Les couleurs des pions, icônes et illustrations pourront être affinées ultérieurement.
 
 ## Points à préciser plus tard
 
 - Vérification exhaustive du catalogue des dominos et des règles de tirage retenues.
-- Modèle de partie (`GameState`, actions, RNG seedé, historique/replay et information visible par chaque joueur).
+- Modèle de partie : `GameState`, actions et RNG seedé implémentés dans la PR #7 (en attente de fusion) ; historique/replay et séparation de l'information visible par chaque joueur encore à concevoir.
 - Catalogue précis des cartes bonus, conditions d'activation et défausses pour Harmony.
 - Ergonomie du plateau : clic pour la V1, éventuellement drag-and-drop ensuite ; illustrations et symboles des terrains à retravailler.
-- Vue deux royaumes et deux colonnes de quatre dominos (tour actuel et suivant) ; sur mobile, affichage adapté au mode conseil IA.
+- Vue deux royaumes et deux colonnes de quatre dominos (tour actuel et suivant) dans le lot 4B ; sur mobile, affichage adapté au mode conseil IA à terme.
 - Château et pions avec repères de couleur des joueurs, lorsque le modèle des joueurs sera présent.
 - Choix de structures optimisées pour les simulations IA **après** mesures.
 - Cadre d'utilisation des visuels et des noms du jeu si diffusion publique.
