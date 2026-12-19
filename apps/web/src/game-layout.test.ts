@@ -2,6 +2,26 @@ import { createKingdom } from '@kingdomino/game-core'
 import { expect, it } from 'vitest'
 import { getBoardFrame, getViewedPlayer } from './game-layout'
 import { createViewportPositions, VIEWPORT_RADIUS } from './board-utils'
+import { findPlacement } from './game-view'
+
+it('keeps an excentric kingdom and the extreme half of a legal pose in frame', () => {
+  const kingdom = {
+    ...createKingdom(),
+    cells: [{ position: { x: 4, y: 1 }, cell: { terrain: 'wheat' as const, crowns: 0, dominoId: '1' } }],
+  }
+  const frame = getBoardFrame(kingdom, [{ anchor: { x: 5, y: 1 }, direction: 'east' }])
+  expect(frame.columns).toBe(7)
+  expect(frame.positions).toContainEqual({ x: 4, y: 1 })
+  expect(frame.positions).toContainEqual({ x: 6, y: 1 })
+})
+
+it('resolves a prepared anchor only against current actions and orientation', () => {
+  const anchor = { x: -5, y: 0 }
+  const action = { type: 'place-domino', pawnId: 'pawn', placement: { anchor, direction: 'west' } } as const
+  expect(findPlacement([action], { ...anchor }, 'west')).toBe(action)
+  expect(findPlacement([action], anchor, 'east')).toBeUndefined()
+  expect(findPlacement([], anchor, 'west')).toBeUndefined()
+})
 
 it('keeps the active view unless the player explicitly consults the other kingdom', () => {
   expect(getViewedPlayer('one', 'one')).toBe('one')

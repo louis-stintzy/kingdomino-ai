@@ -95,8 +95,67 @@
   .player-board { animation: none; }
 }
 
+.local-game { padding: .8rem clamp(.75rem, 2vw, 2rem) 2rem; }
+.local-header h1 { font-size: 1.65rem; margin: 0; }
+.local-header summary { cursor: pointer; }
+.game-status { padding: .6rem .8rem; margin-block: .6rem; }
+.game-confirmation { min-height: 3rem; }
+.game-confirmation button:disabled { opacity: .5; cursor: default; }
+.game-feedback { flex: 1 1 15rem; min-block-size: 2.8em; align-content: center; }
+.game-board-switch { margin-block: .5rem; }
+.player-board .board-scroll {
+  display: flex;
+  block-size: clamp(20rem, 58vh, 39rem);
+}
+.kingdom-board.kingdom-board--compact {
+  flex: none;
+  margin: auto;
+  --game-cell-size: clamp(40px, 4vw, 52px);
+}
+.draft-slots li { justify-items: center; padding: .3rem; }
+.draft-piece {
+  display: block;
+  width: min(100%, 8.5rem);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: .35rem;
+}
+button.draft-piece { cursor: pointer; }
+.draft-piece .draft-tiles {
+  position: relative;
+  gap: 0;
+  border-radius: inherit;
+}
+.draft-piece .draft-tiles > span:not(.draft-pawn) {
+  display: grid;
+  place-content: center;
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: .15rem;
+  border-radius: 0;
+  text-align: center;
+  font-size: .75rem;
+}
+.draft-tiles small { font-size: .9rem; }
+.draft-tiles .draft-pawn {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  border: 1px solid white;
+  background: var(--player-color);
+  color: white;
+  min-width: 1.35rem;
+  text-align: center;
+  padding: .07rem;
+  font-size: .75rem;
+  font-weight: bold;
+}
 @media (max-width: 600px) {
-  .draft-tiles { grid-template-columns: minmax(0, 1fr); }
+  .game-feedback { flex-basis: 100%; }
+  .player-board .board-scroll { block-size: 19rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

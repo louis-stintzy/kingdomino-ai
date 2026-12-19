@@ -22,20 +22,29 @@ export function DraftRow({ title, row, game, selections, pawnLabel, onSelect, pr
           const action = selections?.find(({ dominoId }) => dominoId === slot.dominoId)
           const resolved = 'resolved' in slot && slot.resolved
           const discarded = resolved && game.discardedDominos.some(({ dominoId }) => dominoId === slot.dominoId)
-          return (
-            <li key={slot.dominoId} data-highlight={preparedId === slot.dominoId || activeId === slot.dominoId}
-              data-owner={game.players.findIndex(({ pawnIds }) => !!slot.selectedByPawnId && pawnIds.includes(slot.selectedByPawnId)) + 1}>
-              <strong>Domino {domino.id}</strong>
-              <div className="draft-tiles">
+          const owner = game.players.findIndex(({ pawnIds }) => slot.selectedByPawnId !== undefined && pawnIds.includes(slot.selectedByPawnId))
+          const pawn = slot.selectedByPawnId
+          const status = resolved ? (discarded ? 'Défaussé' : 'Posé') : activeId === domino.id ? 'En jeu'
+            : preparedId === domino.id ? 'Préparé' : pawn ? 'Sélectionné' : 'Disponible'
+          const label = [`Domino ${domino.id}`, ...domino.tiles.map(({ terrain, crowns }) =>
+            TERRAIN_LABELS[terrain] + (crowns ? `, ${crowns} couronne(s)` : '')), status, pawn && pawnLabel(pawn)].filter(Boolean).join(' · ')
+          const tiles = (
+              <span className="draft-tiles" aria-hidden="true">
                 {domino.tiles.map((tile, index) => (
                   <span key={index} className={`terrain--${tile.terrain}`}>
                     {TERRAIN_LABELS[tile.terrain]}
                     {tile.crowns > 0 && <small aria-label={`${tile.crowns} couronne(s)`}>{'♛'.repeat(tile.crowns)}</small>}
                   </span>
                 ))}
-              </div>
-              <span>{slot.selectedByPawnId ? pawnLabel(slot.selectedByPawnId) : 'Disponible'}{resolved ? (discarded ? ' · Défaussé' : ' · Posé') : slot.selectedByPawnId ? ' · Sélectionné' : ''}{activeId === domino.id && ' · En jeu'}</span>
-              {action && <button className="secondary-button" aria-pressed={preparedId === domino.id} aria-label={`Préparer le domino ${domino.id}`} onClick={() => onSelect(action)}>{preparedId === domino.id ? 'Choix préparé' : 'Choisir'}</button>}
+                {pawn && <span className="draft-pawn">{game.players[owner].pawnIds.indexOf(pawn) + 1}</span>}
+              </span>
+          )
+          return (
+            <li key={slot.dominoId} data-highlight={status === 'Préparé' || status === 'En jeu'} data-owner={owner + 1}>
+              {action ? <button type="button" className="draft-piece" aria-pressed={preparedId === domino.id}
+                aria-label={label} onClick={() => onSelect(action)}>{tiles}</button>
+                : <div className="draft-piece" role="img" aria-label={label}>{tiles}</div>}
+              <small aria-hidden="true">#{domino.id} · {status}</small>
             </li>
           )
         })}

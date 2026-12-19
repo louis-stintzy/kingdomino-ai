@@ -10,7 +10,7 @@ export default function App() {
         <button className="secondary-button" aria-pressed={!sandbox} onClick={() => setSandbox(false)}>Partie locale</button>
         <button className="secondary-button" aria-pressed={sandbox} onClick={() => setSandbox(true)}>Atelier du royaume</button>
       </nav>
-      <div hidden={sandbox}><GamePage /></div>
+      <div hidden={sandbox}><GamePage shortcutsEnabled={!sandbox} /></div>
       <div hidden={!sandbox}><SandboxPage /></div>
     </>
   )

@@ -1,4 +1,10 @@
-import { getCurrentPawn, getLegalGameActions, type GameState } from '@kingdomino/game-core'
+import { getCurrentPawn, getLegalGameActions, type GameState, type GameAction, type Direction, type Position } from '@kingdomino/game-core'
+
+/** Retrouve l'action du moteur correspondant à l'ancre et à l'orientation affichées. */
+export function findPlacement(actions: readonly Extract<GameAction, { type: 'place-domino' }>[], anchor: Position, direction: Direction) {
+  return actions.find(({ placement }) => placement.direction === direction &&
+    placement.anchor.x === anchor.x && placement.anchor.y === anchor.y)
+}
 
 /** Projette les rangées et les actions du moteur vers les commandes visibles. */
 export function getGameView(game: GameState) {

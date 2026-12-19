@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import {
   applyGameAction, createGame, DIRECTIONS, GAME_DRAW_COUNT, getDominoPositions,
   type GameAction, type GameState, type Position,
@@ -7,7 +7,7 @@ import { DOMINOS } from '@kingdomino/game-data'
 import { positionKey } from './board-utils'
 import { DraftRow } from './components/DraftRow'
 import { KingdomBoard } from './components/KingdomBoard'
-import { getGameView } from './game-view'
+import { findPlacement, getGameView } from './game-view'
 import { getBoardFrame, getViewedPlayer } from './game-layout'
 import './game-page.css'
 
@@ -15,7 +15,7 @@ function start(seed: string): GameState {
   return createGame({ catalog: DOMINOS, playerIds: ['player-1', 'player-2'], seed })
 }
 
-export function GamePage() {
+export function GamePage({ shortcutsEnabled }: { shortcutsEnabled: boolean }) {
   const [game, setGame] = useState(() => start('partie-demo'))
   const [seed, setSeed] = useState(game.seed)
   const [rotation, setRotation] = useState(1)
@@ -24,12 +24,14 @@ export function GamePage() {
   const [viewedPlayer, setViewedPlayer] = useState<string>()
   const [error, setError] = useState('')
   const [preparedId, setPreparedId] = useState<string>()
+  const [preparedAnchor, setPreparedAnchor] = useState<Position | null>(null)
   const view = useMemo(() => getGameView(game), [game])
   const { phase } = game
   const direction = DIRECTIONS[rotation]
   const oriented = view.placements.filter((action) => action.placement.direction === direction)
   const legalKeys = new Set(oriented.map(({ placement }) => positionKey(placement.anchor)))
-  const preview = anchor && view.domino ? { anchor, direction } : null
+  const previewAnchor = preparedAnchor ?? anchor
+  const preview = previewAnchor && view.domino ? { anchor: previewAnchor, direction } : null
   const previewValid = preview ? legalKeys.has(positionKey(preview.anchor)) : null
   const visiblePlayer = getViewedPlayer(game.players[0].id, view.pawn?.playerId, viewedPlayer)
   const playerIndex = game.players.findIndex(({ id }) => id === visiblePlayer)
@@ -37,14 +39,18 @@ export function GamePage() {
   const interactive = view.interactivePlayerId === player.id
   const frame = getBoardFrame(player.kingdom, interactive ? view.placements.map(({ placement }) => placement) : [])
   const prepared = view.selections.find(({ dominoId }) => dominoId === preparedId)
+  const preparedPlacement = preparedAnchor && findPlacement(view.placements, preparedAnchor, direction)
+  const confirmation = prepared ?? (interactive ? preparedPlacement : null)
   const activePlayerIndex = game.players.findIndex(({ id }) => id === view.pawn?.playerId)
 
   function rotate(step: number) {
+    setPreparedAnchor(null)
     setRotation((value) => (value + step + DIRECTIONS.length) % DIRECTIONS.length)
   }
 
   function cancelPreview() {
     setPreparedId(undefined)
+    setPreparedAnchor(null)
     setAnchor(null)
     setError('')
   }
@@ -69,26 +75,37 @@ export function GamePage() {
   }
 
   function place(position: Position) {
-    const action = oriented.find(({ placement }) => positionKey(placement.anchor) === positionKey(position))
-    if (action) dispatch(action)
+    const action = findPlacement(view.placements, position, direction)
+    setPreparedAnchor(action ? position : null)
+    if (action) setError('')
     else setError('Ce placement est interdit pour cette case et cette orientation.')
   }
 
-  return (
-    <main className="app-shell local-game" onKeyDown={(event) => {
+  const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-          event.nativeEvent.isComposing || !(event.target instanceof HTMLElement) ||
-          event.target.closest('input, select, textarea, [contenteditable], [role="textbox"]')) return
+          event.isComposing || !(event.target instanceof HTMLElement) ||
+          event.target.closest('input, select, textarea, [contenteditable], [role="textbox"], [role="combobox"], [role="spinbutton"]')) return
       const key = event.key.toLowerCase()
       if (key === 'escape') cancelPreview()
       else if ((key === 'q' || key === 'e') && interactive && view.placements.length) rotate(key === 'q' ? -1 : 1)
-      else if (key === 'enter' && prepared &&
-          (!event.target.closest('button, a') || event.target.closest('.draft-slots button[aria-pressed="true"]'))) dispatch(prepared)
+      else if (key === 'enter' && confirmation && !event.repeat &&
+          !event.target.closest('button, a, [role="button"], [role="link"], summary')) dispatch(confirmation)
       else return
       event.preventDefault()
-    }}>
+  })
+
+  useEffect(() => {
+    if (!shortcutsEnabled) return
+    const listener = (event: KeyboardEvent) => handleShortcut(event)
+    window.addEventListener('keydown', listener)
+    return () => window.removeEventListener('keydown', listener)
+  }, [shortcutsEnabled])
+
+  return (
+    <main className="app-shell local-game">
       <header className="local-header">
-        <div><h1>Partie locale</h1><p>Deux joueurs sur le même écran</p></div>
+        <h1>Partie locale</h1>
+        <details><summary>Nouvelle partie · seed</summary>
         <form className="game-controls" onSubmit={(event) => {
           event.preventDefault()
           setGame(start(seed))
@@ -98,9 +115,10 @@ export function GamePage() {
           <label>Seed <input required value={seed} onChange={(event) => setSeed(event.target.value)} /></label>
           <button className="secondary-button">Nouvelle partie</button>
         </form>
+        <p>Seed utilisée <code>{game.seed}</code></p>
+        </details>
       </header>
       <section className="board-column game-status" data-owner={activePlayerIndex + 1}>
-        <p>Seed utilisée <code>{game.seed}</code></p>
         <div role="status">
           <strong>{phase.kind === 'finished' ? `Partie terminée · ${GAME_DRAW_COUNT} manches jouées`
             : phase.kind === 'initial-draft' ? 'Sélection initiale'
@@ -112,7 +130,7 @@ export function GamePage() {
         {view.placements.length > 0 && (
           <div className="game-controls">
             <button className="secondary-button" onClick={() => rotate(-1)}>Gauche (Q)</button>
-            <label>Orientation <select value={rotation} onChange={(event) => setRotation(Number(event.target.value))}>
+            <label>Orientation <select value={rotation} onChange={(event) => { setPreparedAnchor(null); setRotation(Number(event.target.value)) }}>
               {['Nord', 'Est', 'Sud', 'Ouest'].map((label, index) => <option key={label} value={index}>{label}</option>)}
             </select></label>
             <button className="secondary-button" onClick={() => rotate(1)}>Droite (E)</button>
@@ -120,15 +138,19 @@ export function GamePage() {
             <span>{oriented.length} placements dans cette orientation</span>
           </div>
         )}
-        {prepared && <div className="game-controls">
-          <button className="secondary-button" onClick={() => dispatch(prepared)}>Confirmer le domino {prepared.dominoId}</button>
-          <button className="secondary-button" onClick={cancelPreview}>Annuler (Échap)</button>
-        </div>}
-        {preview && <p role="status">{previewValid ? 'Placement valide' : 'Placement interdit'}</p>}
-        {error && <p role="alert">{error}</p>}
       </section>
+      <div className="game-confirmation game-controls">
+        <button className="secondary-button" disabled={!confirmation} onClick={() => confirmation && dispatch(confirmation)}>
+          {view.placing ? 'Confirmer le placement' : 'Confirmer le choix'}
+        </button>
+        <button className="secondary-button" disabled={!confirmation && !preview} onClick={cancelPreview}>Annuler (Échap)</button>
+        <span className="game-feedback">
+          {error ? <span role="alert">{error}</span> : confirmation ? <span role="status">Action préparée</span>
+            : interactive && preview ? (previewValid ? 'Placement valide' : 'Placement interdit') : null}
+        </span>
+      </div>
       <div className="game-board-switch" role="group" aria-label="Royaume affiché">
-        {game.players.map(({ id }, index) => <button key={id} className="secondary-button" aria-pressed={id === visiblePlayer} onClick={() => { setViewedPlayer(id); setAnchor(null) }}>Joueur {index + 1}</button>)}
+        {game.players.map(({ id }, index) => <button key={id} className="secondary-button" aria-pressed={id === visiblePlayer} onClick={() => { setViewedPlayer(id); setAnchor(null); setPreparedAnchor(null) }}>Joueur {index + 1}</button>)}
       </div>
       <div className="game-boards" data-side={playerIndex + 1}>
             <section key={player.id} className="board-column player-board" data-owner={playerIndex + 1}>
