@@ -7,9 +7,16 @@ import { findPlacement } from './game-view'
 it('keeps an excentric kingdom and the extreme half of a legal pose in frame', () => {
   const kingdom = {
     ...createKingdom(),
-    cells: [{ position: { x: 4, y: 1 }, cell: { terrain: 'wheat' as const, crowns: 0, dominoId: '1' } }],
+    cells: [
+      {
+        position: { x: 4, y: 1 },
+        cell: { terrain: 'wheat' as const, crowns: 0, dominoId: '1' },
+      },
+    ],
   }
-  const frame = getBoardFrame(kingdom, [{ anchor: { x: 5, y: 1 }, direction: 'east' }])
+  const frame = getBoardFrame(kingdom, [
+    { anchor: { x: 5, y: 1 }, direction: 'east' },
+  ])
   expect(frame.columns).toBe(7)
   expect(frame.positions).toContainEqual({ x: 4, y: 1 })
   expect(frame.positions).toContainEqual({ x: 6, y: 1 })
@@ -17,7 +24,11 @@ it('keeps an excentric kingdom and the extreme half of a legal pose in frame', (
 
 it('resolves a prepared anchor only against current actions and orientation', () => {
   const anchor = { x: -5, y: 0 }
-  const action = { type: 'place-domino', pawnId: 'pawn', placement: { anchor, direction: 'west' } } as const
+  const action = {
+    type: 'place-domino',
+    pawnId: 'pawn',
+    placement: { anchor, direction: 'west' },
+  } as const
   expect(findPlacement([action], { ...anchor }, 'west')).toBe(action)
   expect(findPlacement([action], anchor, 'east')).toBeUndefined()
   expect(findPlacement([], anchor, 'west')).toBeUndefined()

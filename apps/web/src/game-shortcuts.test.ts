@@ -1,7 +1,12 @@
 import { expect, it } from 'vitest'
 import { getGameShortcut } from './game-shortcuts'
 
-const ready = { editing: false, interactiveControl: false, canRotate: true, canConfirm: true }
+const ready = {
+  editing: false,
+  interactiveControl: false,
+  canRotate: true,
+  canConfirm: true,
+}
 const key = (key: string, code = '', repeat = false) => ({ key, code, repeat })
 
 it('maps W/X, Escape and both confirmation keys', () => {
@@ -15,8 +20,12 @@ it('maps W/X, Escape and both confirmation keys', () => {
 it('preserves editing, native activation and scrolling without a prepared action', () => {
   expect(getGameShortcut(key('w'), { ...ready, editing: true })).toBeUndefined()
   for (const event of [key('Enter'), key(' ', 'Space')]) {
-    expect(getGameShortcut(event, { ...ready, interactiveControl: true })).toBeUndefined()
-    expect(getGameShortcut(event, { ...ready, canConfirm: false })).toBeUndefined()
+    expect(
+      getGameShortcut(event, { ...ready, interactiveControl: true }),
+    ).toBeUndefined()
+    expect(
+      getGameShortcut(event, { ...ready, canConfirm: false }),
+    ).toBeUndefined()
     expect(getGameShortcut({ ...event, repeat: true }, ready)).toBeUndefined()
   }
 })

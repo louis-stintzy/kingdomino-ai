@@ -24,7 +24,9 @@ const KINGDOM_SIZE = 7
 
 function SandboxPage() {
   const [kingdom, setKingdom] = useState<Kingdom>(() => createKingdom())
-  const [selectedDominoId, setSelectedDominoId] = useState<string>(DOMINOS[0].id)
+  const [selectedDominoId, setSelectedDominoId] = useState<string>(
+    DOMINOS[0].id,
+  )
   const [direction, setDirection] = useState<Direction>('east')
   const [hoveredPosition, setHoveredPosition] = useState<Position | null>(null)
   const [showLegalPlacements, setShowLegalPlacements] = useState(false)
@@ -102,7 +104,9 @@ function SandboxPage() {
             <span>cases occupées</span>
           </div>
           <div>
-            <strong>{bounds.width} × {bounds.height}</strong>
+            <strong>
+              {bounds.width} × {bounds.height}
+            </strong>
             <span>dimensions</span>
           </div>
         </div>
