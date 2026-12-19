@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+build/
+.cache/
+.vite/
+.turbo/
+.next/
+.output/
+generated/
+*.generated.*
+*.tsbuildinfo
+package-lock.json
+.agents/
+.aws/
+.codex/

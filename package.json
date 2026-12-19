@@ -8,7 +8,9 @@
     "lint": "npm run lint --workspace @kingdomino/web",
     "dev:host": "npm run dev --workspace @kingdomino/web -- --host 0.0.0.0",
     "test": "npm run test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "format": "prettier --write \"**/*.{ts,tsx,css,json}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,css,json}\""
   },
   "repository": {
     "type": "git",
@@ -26,5 +28,8 @@
   "workspaces": [
     "apps/*",
     "packages/*"
-  ]
+  ],
+  "devDependencies": {
+    "prettier": "3.9.10"
+  }
 }
