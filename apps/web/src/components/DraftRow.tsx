@@ -3,6 +3,8 @@ import { TERRAIN_LABELS } from '../board-utils'
 
 interface Props {
   title: string
+  preparedId?: string
+  activeId?: string
   row: readonly (DraftSlot | SelectedDomino)[]
   game: GameState
   selections?: readonly Extract<GameAction, { type: 'select-domino' }>[]
@@ -10,7 +12,7 @@ interface Props {
   onSelect: (action: GameAction) => void
 }
 
-export function DraftRow({ title, row, game, selections, pawnLabel, onSelect }: Props) {
+export function DraftRow({ title, row, game, selections, pawnLabel, onSelect, preparedId, activeId }: Props) {
   return (
     <section>
       <h2>{title}</h2>
@@ -21,18 +23,19 @@ export function DraftRow({ title, row, game, selections, pawnLabel, onSelect }: 
           const resolved = 'resolved' in slot && slot.resolved
           const discarded = resolved && game.discardedDominos.some(({ dominoId }) => dominoId === slot.dominoId)
           return (
-            <li key={slot.dominoId}>
+            <li key={slot.dominoId} data-highlight={preparedId === slot.dominoId || activeId === slot.dominoId}
+              data-owner={game.players.findIndex(({ pawnIds }) => !!slot.selectedByPawnId && pawnIds.includes(slot.selectedByPawnId)) + 1}>
               <strong>Domino {domino.id}</strong>
               <div className="draft-tiles">
                 {domino.tiles.map((tile, index) => (
                   <span key={index} className={`terrain--${tile.terrain}`}>
                     {TERRAIN_LABELS[tile.terrain]}
-                    <small aria-label={`${tile.crowns} couronne(s)`}>{'♛'.repeat(tile.crowns) || '0 ♛'}</small>
+                    {tile.crowns > 0 && <small aria-label={`${tile.crowns} couronne(s)`}>{'♛'.repeat(tile.crowns)}</small>}
                   </span>
                 ))}
               </div>
-              <span>{slot.selectedByPawnId ? pawnLabel(slot.selectedByPawnId) : 'Disponible'}{resolved && (discarded ? ' · Défaussé' : ' · Posé')}</span>
-              {selections && <button className="secondary-button" disabled={!action} aria-label={`Choisir le domino ${domino.id}`} onClick={() => action && onSelect(action)}>Choisir</button>}
+              <span>{slot.selectedByPawnId ? pawnLabel(slot.selectedByPawnId) : 'Disponible'}{resolved ? (discarded ? ' · Défaussé' : ' · Posé') : slot.selectedByPawnId ? ' · Sélectionné' : ''}{activeId === domino.id && ' · En jeu'}</span>
+              {action && <button className="secondary-button" aria-pressed={preparedId === domino.id} aria-label={`Préparer le domino ${domino.id}`} onClick={() => onSelect(action)}>{preparedId === domino.id ? 'Choix préparé' : 'Choisir'}</button>}
             </li>
           )
         })}
