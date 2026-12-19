@@ -9,6 +9,7 @@ import { DraftRow } from './components/DraftRow'
 import { KingdomBoard } from './components/KingdomBoard'
 import { findPlacement, getGameView } from './game-view'
 import { getBoardFrame, getViewedPlayer } from './game-layout'
+import { getGameShortcut } from './game-shortcuts'
 import './game-page.css'
 
 function start(seed: string): GameState {
@@ -83,13 +84,16 @@ export function GamePage({ shortcutsEnabled }: { shortcutsEnabled: boolean }) {
 
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-          event.isComposing || !(event.target instanceof HTMLElement) ||
-          event.target.closest('input, select, textarea, [contenteditable], [role="textbox"], [role="combobox"], [role="spinbutton"]')) return
-      const key = event.key.toLowerCase()
-      if (key === 'escape') cancelPreview()
-      else if ((key === 'q' || key === 'e') && interactive && view.placements.length) rotate(key === 'q' ? -1 : 1)
-      else if (key === 'enter' && confirmation && !event.repeat &&
-          !event.target.closest('button, a, [role="button"], [role="link"], summary')) dispatch(confirmation)
+          event.isComposing || !(event.target instanceof Element)) return
+      const shortcut = getGameShortcut(event, {
+        editing: !!event.target.closest('input, select, textarea, [contenteditable], [role="textbox"], [role="combobox"], [role="spinbutton"], [role="searchbox"], [role="slider"]'),
+        interactiveControl: !!event.target.closest('button, a, summary, [tabindex]:not([tabindex="-1"]), [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="tab"], [role="menuitem"]'),
+        canRotate: interactive && view.placements.length > 0,
+        canConfirm: !!confirmation,
+      })
+      if (shortcut === 'cancel') cancelPreview()
+      else if (shortcut === 'left' || shortcut === 'right') rotate(shortcut === 'left' ? -1 : 1)
+      else if (shortcut === 'confirm' && confirmation) dispatch(confirmation)
       else return
       event.preventDefault()
   })
@@ -129,19 +133,17 @@ export function GamePage({ shortcutsEnabled }: { shortcutsEnabled: boolean }) {
         {view.discard && <button className="secondary-button" onClick={() => view.discard && dispatch(view.discard)}>Défausser le domino</button>}
         {view.placements.length > 0 && (
           <div className="game-controls">
-            <button className="secondary-button" onClick={() => rotate(-1)}>Gauche (Q)</button>
+            <button className="secondary-button" onClick={() => rotate(-1)}>Gauche (W)</button>
             <label>Orientation <select value={rotation} onChange={(event) => { setPreparedAnchor(null); setRotation(Number(event.target.value)) }}>
               {['Nord', 'Est', 'Sud', 'Ouest'].map((label, index) => <option key={label} value={index}>{label}</option>)}
             </select></label>
-            <button className="secondary-button" onClick={() => rotate(1)}>Droite (E)</button>
+            <button className="secondary-button" onClick={() => rotate(1)}>Droite (X)</button>
             <button className="secondary-button" aria-pressed={showHints} onClick={() => setShowHints(!showHints)}>Repères de placement</button>
-            <span>{oriented.length} placements dans cette orientation</span>
           </div>
         )}
-      </section>
       <div className="game-confirmation game-controls">
         <button className="secondary-button" disabled={!confirmation} onClick={() => confirmation && dispatch(confirmation)}>
-          {view.placing ? 'Confirmer le placement' : 'Confirmer le choix'}
+          Confirmer (Espace)
         </button>
         <button className="secondary-button" disabled={!confirmation && !preview} onClick={cancelPreview}>Annuler (Échap)</button>
         <span className="game-feedback">
@@ -149,11 +151,17 @@ export function GamePage({ shortcutsEnabled }: { shortcutsEnabled: boolean }) {
             : interactive && preview ? (previewValid ? 'Placement valide' : 'Placement interdit') : null}
         </span>
       </div>
+      </section>
       <div className="game-board-switch" role="group" aria-label="Royaume affiché">
         {game.players.map(({ id }, index) => <button key={id} className="secondary-button" aria-pressed={id === visiblePlayer} onClick={() => { setViewedPlayer(id); setAnchor(null); setPreparedAnchor(null) }}>Joueur {index + 1}</button>)}
       </div>
       <div className="game-boards" data-side={playerIndex + 1}>
-            <section key={player.id} className="board-column player-board" data-owner={playerIndex + 1}>
+            <section key={player.id} className="board-column player-board" data-owner={playerIndex + 1}
+              onClick={(event) => {
+                if (event.detail > 0 && event.target instanceof Element) {
+                  event.target.closest<HTMLButtonElement>('button.kingdom-cell')?.blur()
+                }
+              }}>
               <h2>Royaume du joueur {playerIndex + 1}</h2>
               <p>{player.pawnIds.map((id, pawnIndex) => `Pion ${pawnIndex + 1}${id === view.pawn?.id ? ' (actif)' : ''}`).join(' · ')}</p>
               <KingdomBoard frame={frame} kingdom={player.kingdom} interactive={interactive} domino={view.domino}

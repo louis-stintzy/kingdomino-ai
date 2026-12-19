@@ -40,11 +40,14 @@ export function DraftRow({ title, row, game, selections, pawnLabel, onSelect, pr
               </span>
           )
           return (
-            <li key={slot.dominoId} data-highlight={status === 'Préparé' || status === 'En jeu'} data-owner={owner + 1}>
+            <li key={slot.dominoId} data-highlight={status === 'Préparé' || status === 'En jeu'} data-outcome={resolved ? (discarded ? 'discarded' : 'placed') : undefined} data-owner={owner + 1}>
               {action ? <button type="button" className="draft-piece" aria-pressed={preparedId === domino.id}
-                aria-label={label} onClick={() => onSelect(action)}>{tiles}</button>
+                aria-label={label} onClick={(event) => {
+                  onSelect(action)
+                  if (event.detail > 0) event.currentTarget.blur()
+                }}>{tiles}</button>
                 : <div className="draft-piece" role="img" aria-label={label}>{tiles}</div>}
-              <small aria-hidden="true">#{domino.id} · {status}</small>
+              <small aria-hidden="true">#{domino.id} · {discarded && '× '}{status}</small>
             </li>
           )
         })}
